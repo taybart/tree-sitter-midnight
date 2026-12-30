@@ -1,0 +1,517 @@
+================================================================================
+Annotations
+================================================================================
+
+local x: number, { a, b: c }: T = 1, t
+module y: string?
+const z: T[] = {}
+for i, v: T in ipairs(t) {}
+
+--------------------------------------------------------------------------------
+
+(chunk
+  (variable_declaration
+    (scope)
+    (variable_list
+      (identifier)
+      (type_annotation
+        (named_type
+          (type_identifier)))
+      (map_destructure
+        (destructured_field
+          (identifier))
+        (destructured_field
+          (identifier)
+          (identifier)))
+      (type_annotation
+        (named_type
+          (type_identifier))))
+    (expression_list
+      (number)
+      (identifier)))
+  (variable_declaration
+    (scope)
+    (variable_list
+      (identifier)
+      (type_annotation
+        (optional_type
+          (named_type
+            (type_identifier))))))
+  (variable_declaration
+    (variable_list
+      (identifier)
+      (type_annotation
+        (array_type
+          (named_type
+            (type_identifier)))))
+    (expression_list
+      (table_constructor)))
+  (for_statement
+    (for_generic_clause
+      (variable_list
+        (identifier)
+        (identifier)
+        (type_annotation
+          (named_type
+            (type_identifier))))
+      (expression_list
+        (function_call
+          (identifier)
+          (arguments
+            (identifier)))))
+    (block)))
+
+================================================================================
+Function annotations
+================================================================================
+
+function f<T, U>(a: T, b: U = 1, { c }: C, ...rest: any): (T, string?) {}
+local function g(): { a: T } {}
+function t:h(): () {}
+
+--------------------------------------------------------------------------------
+
+(chunk
+  (function_declaration
+    (identifier)
+    (type_parameters
+      (type_identifier)
+      (type_identifier))
+    (parameters
+      (identifier)
+      (type_annotation
+        (named_type
+          (type_identifier)))
+      (default_parameter
+        (identifier)
+        (type_annotation
+          (named_type
+            (type_identifier)))
+        (number))
+      (map_destructure
+        (destructured_field
+          (identifier)))
+      (type_annotation
+        (named_type
+          (type_identifier)))
+      (vararg_expression)
+      (identifier)
+      (type_annotation
+        (named_type
+          (type_identifier))))
+    (type_annotation
+      (type_list
+        (named_type
+          (type_identifier))
+        (optional_type
+          (named_type
+            (type_identifier)))))
+    (block))
+  (function_declaration
+    (scope)
+    (identifier)
+    (parameters)
+    (type_annotation
+      (table_type
+        (type_field
+          (identifier)
+          (named_type
+            (type_identifier)))))
+    (block))
+  (function_declaration
+    (method_index_expression
+      (identifier)
+      (identifier))
+    (parameters)
+    (type_annotation
+      (type_list))
+    (block)))
+
+================================================================================
+Arrow function annotations
+================================================================================
+
+local f = (a: A): B -> a
+local g = (a): ((b: B) -> C) => { }
+local h = (): A | B -> (1, 2)
+return (a: A): (A, B) -> a
+
+--------------------------------------------------------------------------------
+
+(chunk
+  (variable_declaration
+    (scope)
+    (variable_list
+      (identifier))
+    (expression_list
+      (arrow_function
+        (parameters
+          (identifier)
+          (type_annotation
+            (named_type
+              (type_identifier))))
+        (type_annotation
+          (named_type
+            (type_identifier)))
+        (identifier))))
+  (variable_declaration
+    (scope)
+    (variable_list
+      (identifier))
+    (expression_list
+      (arrow_function
+        (parameters
+          (identifier))
+        (type_annotation
+          (parenthesized_type
+            (function_type
+              (function_type_parameters
+                (identifier)
+                (named_type
+                  (type_identifier)))
+              (named_type
+                (type_identifier)))))
+        (block))))
+  (variable_declaration
+    (scope)
+    (variable_list
+      (identifier))
+    (expression_list
+      (arrow_function
+        (parameters)
+        (type_annotation
+          (union_type
+            (named_type
+              (type_identifier))
+            (named_type
+              (type_identifier))))
+        (expression_list
+          (number)
+          (number)))))
+  (return_statement
+    (expression_list
+      (arrow_function
+        (parameters
+          (identifier)
+          (type_annotation
+            (named_type
+              (type_identifier))))
+        (type_annotation
+          (type_list
+            (named_type
+              (type_identifier))
+            (named_type
+              (type_identifier))))
+        (identifier)))))
+
+================================================================================
+Method calls are not annotations
+================================================================================
+
+(obj):method()
+local x = (obj):method(1)
+
+--------------------------------------------------------------------------------
+
+(chunk
+  (function_call
+    (method_index_expression
+      (parenthesized_expression
+        (identifier))
+      (identifier))
+    (arguments))
+  (variable_declaration
+    (scope)
+    (variable_list
+      (identifier))
+    (expression_list
+      (function_call
+        (method_index_expression
+          (parenthesized_expression
+            (identifier))
+          (identifier))
+        (arguments
+          (number))))))
+
+================================================================================
+Type declarations
+================================================================================
+
+type A =
+  | 'a'
+  | -1
+  | nil
+type B<T> = { a: number, b: { c: T }; [string]: http.Request, }
+type C = Map<string, List<T>>
+type D = (string, b: B?, ...: any) -> (x: X) -> ()
+type E = ((A) -> B)[]?
+
+--------------------------------------------------------------------------------
+
+(chunk
+  (type_declaration
+    (type_identifier)
+    (union_type
+      (union_type
+        (union_type
+          (literal_type
+            (string
+              (string_content))))
+        (literal_type
+          (number)))
+      (literal_type
+        (nil))))
+  (type_declaration
+    (type_identifier)
+    (type_parameters
+      (type_identifier))
+    (table_type
+      (type_field
+        (identifier)
+        (named_type
+          (type_identifier)))
+      (type_field
+        (identifier)
+        (table_type
+          (type_field
+            (identifier)
+            (named_type
+              (type_identifier)))))
+      (type_field
+        (named_type
+          (type_identifier))
+        (named_type
+          (type_identifier)
+          (type_identifier)))))
+  (type_declaration
+    (type_identifier)
+    (named_type
+      (type_identifier)
+      (type_arguments
+        (named_type
+          (type_identifier))
+        (named_type
+          (type_identifier)
+          (type_arguments
+            (named_type
+              (type_identifier)))))))
+  (type_declaration
+    (type_identifier)
+    (function_type
+      (function_type_parameters
+        (named_type
+          (type_identifier))
+        (identifier)
+        (optional_type
+          (named_type
+            (type_identifier)))
+        (vararg_expression)
+        (named_type
+          (type_identifier)))
+      (function_type
+        (function_type_parameters
+          (identifier)
+          (named_type
+            (type_identifier)))
+        (type_list))))
+  (type_declaration
+    (type_identifier)
+    (optional_type
+      (array_type
+        (parenthesized_type
+          (function_type
+            (function_type_parameters
+              (named_type
+                (type_identifier)))
+            (named_type
+              (type_identifier))))))))
+
+================================================================================
+Type as a name
+================================================================================
+
+type = 1
+type(x)
+local type = type
+type.x = 2
+
+--------------------------------------------------------------------------------
+
+(chunk
+  (assignment_statement
+    (variable_list
+      (identifier))
+    (expression_list
+      (number)))
+  (function_call
+    (identifier)
+    (arguments
+      (identifier)))
+  (variable_declaration
+    (scope)
+    (variable_list
+      (identifier))
+    (expression_list
+      (identifier)))
+  (assignment_statement
+    (variable_list
+      (dot_index_expression
+        (identifier)
+        (identifier)))
+    (expression_list
+      (number))))
+
+================================================================================
+Casts
+================================================================================
+
+local x = a + b as T > c
+local y = a == b as T && c as (A | B)[]
+f(x as { a: T }, (y as T).z)
+if x as boolean {}
+
+--------------------------------------------------------------------------------
+
+(chunk
+  (variable_declaration
+    (scope)
+    (variable_list
+      (identifier))
+    (expression_list
+      (binary_expression
+        (cast_expression
+          (binary_expression
+            (identifier)
+            (identifier))
+          (named_type
+            (type_identifier)))
+        (identifier))))
+  (variable_declaration
+    (scope)
+    (variable_list
+      (identifier))
+    (expression_list
+      (binary_expression
+        (binary_expression
+          (identifier)
+          (cast_expression
+            (identifier)
+            (named_type
+              (type_identifier))))
+        (cast_expression
+          (identifier)
+          (array_type
+            (parenthesized_type
+              (union_type
+                (named_type
+                  (type_identifier))
+                (named_type
+                  (type_identifier)))))))))
+  (function_call
+    (identifier)
+    (arguments
+      (cast_expression
+        (identifier)
+        (table_type
+          (type_field
+            (identifier)
+            (named_type
+              (type_identifier)))))
+      (dot_index_expression
+        (parenthesized_expression
+          (cast_expression
+            (identifier)
+            (named_type
+              (type_identifier))))
+        (identifier))))
+  (if_statement
+    (cast_expression
+      (identifier)
+      (named_type
+        (type_identifier)))
+    (block)))
+
+================================================================================
+As as a name
+================================================================================
+
+local as = x
+as = 1
+as(y)
+
+--------------------------------------------------------------------------------
+
+(chunk
+  (variable_declaration
+    (scope)
+    (variable_list
+      (identifier))
+    (expression_list
+      (identifier)))
+  (assignment_statement
+    (variable_list
+      (identifier))
+    (expression_list
+      (number)))
+  (function_call
+    (identifier)
+    (arguments
+      (identifier))))
+
+================================================================================
+Class annotations
+================================================================================
+
+local class A {
+  name: string
+  legs: number = 4
+  static: T = 1
+  get<T>(k: T): T? {}
+  static of(): A {}
+}
+
+--------------------------------------------------------------------------------
+
+(chunk
+  (class_declaration
+    (scope)
+    (identifier)
+    (class_body
+      (class_field
+        (identifier)
+        (type_annotation
+          (named_type
+            (type_identifier))))
+      (class_field
+        (identifier)
+        (type_annotation
+          (named_type
+            (type_identifier)))
+        (number))
+      (class_field
+        (identifier)
+        (type_annotation
+          (named_type
+            (type_identifier)))
+        (number))
+      (class_method
+        (identifier)
+        (type_parameters
+          (type_identifier))
+        (parameters
+          (identifier)
+          (type_annotation
+            (named_type
+              (type_identifier))))
+        (type_annotation
+          (optional_type
+            (named_type
+              (type_identifier))))
+        (block))
+      (class_method
+        (identifier)
+        (parameters)
+        (type_annotation
+          (named_type
+            (type_identifier)))
+        (block)))))

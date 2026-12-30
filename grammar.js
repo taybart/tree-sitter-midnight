@@ -16,15 +16,16 @@ const PREC = {
   OR: 2, // ||
   AND: 3, // &&
   COMPARE: 4, // < > <= >= != ==
-  BIT_OR: 5, // |
-  BIT_XOR: 6, // ~
-  BIT_AND: 7, // &
-  BIT_SHIFT: 8, // << >>
-  CONCAT: 9, // ..
-  PLUS: 10, // + -
-  MULTI: 11, // * / // %
-  UNARY: 12, // ! # - ~
-  POWER: 13, // ^
+  AS: 5, // as
+  BIT_OR: 6, // |
+  BIT_XOR: 7, // ~
+  BIT_AND: 8, // &
+  BIT_SHIFT: 9, // << >>
+  CONCAT: 10, // ..
+  PLUS: 11, // + -
+  MULTI: 12, // * / // %
+  UNARY: 13, // ! # - ~
+  POWER: 14, // ^
 };
 
 const ASSIGNMENT_OPERATORS = [
@@ -123,6 +124,16 @@ export default grammar({
     // `const(x)` stay names.
     $._const_keyword,
 
+    // `type` starting a type declaration. `type` is a contextual keyword, so
+    // the scanner only produces this when a name, then `=` or `<` follow (same
+    // as midnight's isTypeDeclaration), so `type(x)` and `type = 1` stay names.
+    $._type_keyword,
+
+    // `as` after an expression. `as` is a contextual keyword, so the scanner
+    // only produces this when it's on the same line as the expression, and
+    // what follows can start a type (same as midnight's isAs).
+    $._as_keyword,
+
     // The content of a <script> / <style>, up to `</script` / `</style` (same
     // as midnight's markupRawText).
     $._markup_script_raw_text,
@@ -156,6 +167,11 @@ export default grammar({
     [$._variable_list, $.expression],
     [$.statement, $.expression],
     [$.catch_statement, $.expression],
+    // `(a): T -> ...` (what an arrow function returns) vs `(a):method()`
+    [$._parameter, $.default_parameter, $.variable],
+    [$.function_type_parameters, $._type_list_item],
+    [$.parenthesized_type, $._function_type_parameter],
+    [$._function_type_parameter, $._type_list_item],
   ],
 
   rules: {
@@ -196,6 +212,7 @@ export default grammar({
         $.variable_declaration,
         $.function_declaration,
         $.class_declaration,
+        $.type_declaration,
         $.catch_statement
       ),
 
@@ -320,7 +337,11 @@ export default grammar({
           )
         )
       ),
-    _declaration_list: ($) => list_seq(field('name', $._declaration), ','),
+    _declaration_list: ($) =>
+      list_seq(
+        seq(field('name', $._declaration), optional(field('type', $.type_annotation))),
+        ','
+      ),
     _declaration: ($) =>
       choice($.identifier, $.array_destructure, $.map_destructure),
 
@@ -411,9 +432,18 @@ export default grammar({
         repeat(seq(choice($.class_field, $.class_method), optional(choice(',', ';')))),
         '}'
       ),
-    // Name '=' exp
+    // Name '=' exp | Name ':' type ['=' exp]
     class_field: ($) =>
-      seq(field('name', $.identifier), '=', field('value', $.expression)),
+      seq(
+        field('name', $.identifier),
+        choice(
+          seq('=', field('value', $.expression)),
+          seq(
+            field('type', $.type_annotation),
+            optional(seq('=', field('value', $.expression)))
+          )
+        )
+      ),
     // ['static'] Name params block (`new` is the constructor)
     class_method: ($) =>
       seq(
@@ -422,10 +452,17 @@ export default grammar({
         $._function_body
       ),
 
+    // ['<' Name {',' Name} '>'] params [':' type] block
     _function_body: ($) =>
-      seq(field('parameters', $.parameters), field('body', $.block)),
+      seq(
+        optional(field('type_parameters', $.type_parameters)),
+        field('parameters', $.parameters),
+        optional(field('return_type', alias($._return_annotation, $.type_annotation))),
+        field('body', $.block)
+      ),
 
-    // '(' [param {',' param}] [',' '...' [Name]] [','] ')'
+    // '(' [param {',' param}] [',' '...' [Name]] [','] ')', each with an
+    // optional ':' type
     parameters: ($) =>
       seq(
         '(',
@@ -443,19 +480,151 @@ export default grammar({
       ),
     _parameter: ($) =>
       choice(
-        $.identifier,
-        $.array_destructure,
-        $.map_destructure,
+        seq(
+          choice($.identifier, $.array_destructure, $.map_destructure),
+          optional(field('type', $.type_annotation))
+        ),
         $.default_parameter
       ),
     default_parameter: ($) =>
       seq(
         field('name', choice($.identifier, $.array_destructure, $.map_destructure)),
+        optional(field('type', $.type_annotation)),
         '=',
         field('value', $.expression)
       ),
     _vararg_parameter: ($) =>
-      seq($.vararg_expression, optional(field('name', $.identifier))),
+      seq(
+        $.vararg_expression,
+        optional(field('name', $.identifier)),
+        optional(field('type', $.type_annotation))
+      ),
+
+    // Types. They're erased by the compiler (see midnight's
+    // parse/midnight_types.go).
+
+    // 'type' Name ['<' Name {',' Name} '>'] '=' type
+    type_declaration: ($) =>
+      seq(
+        alias($._type_keyword, 'type'),
+        field('name', alias($.identifier, $.type_identifier)),
+        optional(field('type_parameters', $.type_parameters)),
+        '=',
+        field('value', $._type)
+      ),
+    type_parameters: ($) =>
+      seq('<', list_seq(alias($.identifier, $.type_identifier), ','), '>'),
+
+    type_annotation: ($) => seq(':', $._type),
+    // What a function returns can also be a list: `(A, B)`, or `()`.
+    _return_annotation: ($) => seq(':', $._return_type),
+    // The first `->` outside of parentheses starts an arrow function's body, so
+    // its type can't be a function type: `(a): ((b) -> c) -> ...`
+    _arrow_return_annotation: ($) =>
+      seq(
+        ':',
+        choice(
+          $._type_operand,
+          $.type_list,
+          alias($._arrow_union_type, $.union_type)
+        )
+      ),
+
+    _type: ($) => choice($._type_operand, $.function_type, $.union_type),
+    _return_type: ($) => choice($._type, $.type_list),
+    _type_operand: ($) =>
+      choice(
+        $.named_type,
+        $.literal_type,
+        $.optional_type,
+        $.array_type,
+        $.table_type,
+        $.parenthesized_type
+      ),
+
+    // ['|'] type {'|' type}
+    union_type: ($) =>
+      prec.left(
+        1,
+        choice(seq($._type, '|', $._type), seq('|', $._type))
+      ),
+    _arrow_union_type: ($) =>
+      choice(
+        seq(optional('|'), $._type_operand, repeat1(seq('|', $._type_operand))),
+        seq('|', $._type_operand)
+      ),
+
+    // Name {'.' Name} ['<' type {',' type} '>']
+    // (after `as`, a `<` starts these instead of being a comparison)
+    named_type: ($) =>
+      prec.right(
+        PREC.POWER,
+        seq(
+          list_seq(alias($.identifier, $.type_identifier), '.'),
+          optional(field('arguments', $.type_arguments))
+        )
+      ),
+    type_arguments: ($) => seq('<', list_seq($._type, ','), '>'),
+
+    literal_type: ($) =>
+      choice($.nil, $.true, $.false, $.string, $.number, seq('-', $.number)),
+    optional_type: ($) => seq($._type_operand, '?'),
+    array_type: ($) => seq($._type_operand, '[', ']'),
+    parenthesized_type: ($) => seq('(', $._type, ')'),
+
+    // '{' {(Name | '[' type ']') ':' type [',' | ';']} '}'
+    table_type: ($) =>
+      seq(
+        '{',
+        optional(list_seq($.type_field, choice(',', ';'), true)),
+        '}'
+      ),
+    type_field: ($) =>
+      seq(
+        choice(
+          field('name', $.identifier),
+          seq('[', field('key', $._type), ']')
+        ),
+        ':',
+        field('type', $._type)
+      ),
+
+    // '(' [[Name ':'] type {',' ...} [',' '...' ':' type]] ')' '->' type
+    function_type: ($) =>
+      prec.right(
+        seq(
+          field('parameters', $.function_type_parameters),
+          '->',
+          field('return_type', $._return_type)
+        )
+      ),
+    function_type_parameters: ($) =>
+      seq(
+        '(',
+        optional(
+          list_seq(
+            choice($._function_type_parameter, $._type_vararg),
+            ',',
+            true
+          )
+        ),
+        ')'
+      ),
+    _function_type_parameter: ($) =>
+      choice(
+        $._type,
+        seq(field('name', $.identifier), ':', field('type', $._type))
+      ),
+    _type_vararg: ($) => seq($.vararg_expression, ':', field('type', $._type)),
+
+    // '(' type ',' type ... ')' or '()'
+    type_list: ($) =>
+      choice(
+        seq('(', ')'),
+        seq('(', $._type_list_item, ',', optional(list_seq($._type_list_item, ',', true)), ')'),
+        seq('(', $._type_vararg, ')')
+      ),
+    _type_list_item: ($) => choice($._type, $._type_vararg),
 
     _expression_list: ($) => list_seq(field('value', $.expression), ','),
     // '(' exp ',' exp {',' exp} [','] ')'
@@ -486,7 +655,19 @@ export default grammar({
         $.markup_element,
         $.if_expression,
         $.match_expression,
-        $.catch_expression
+        $.catch_expression,
+        $.cast_expression
+      ),
+
+    // expr 'as' type
+    cast_expression: ($) =>
+      prec.left(
+        PREC.AS,
+        seq(
+          field('value', $.expression),
+          alias($._as_keyword, 'as'),
+          field('type', $._type)
+        )
       ),
 
     // expr catch handler: the handler's value when expr throws. The handler is
@@ -625,18 +806,24 @@ export default grammar({
 
     vararg_expression: (_) => '...',
 
-    // (params | Name | destructure) ('->' | '=>') (block | '(' explist ')' | exp)
+    // (params [':' type] | Name | destructure) ('->' | '=>') (block | '(' explist ')' | exp)
     arrow_function: ($) =>
       prec.right(
         PREC.ARROW,
         seq(
-          field(
-            'parameters',
-            choice(
-              $.parameters,
-              $.identifier,
-              $.array_destructure,
-              $.map_destructure
+          choice(
+            seq(
+              field('parameters', $.parameters),
+              optional(
+                field(
+                  'return_type',
+                  alias($._arrow_return_annotation, $.type_annotation)
+                )
+              )
+            ),
+            field(
+              'parameters',
+              choice($.identifier, $.array_destructure, $.map_destructure)
             )
           ),
           field('operator', choice('->', '=>')),

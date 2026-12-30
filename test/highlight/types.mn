@@ -1,0 +1,31 @@
+type Todo<T> = { id: number, [string]: T? }
+-- <- keyword.type
+--    ^ type.definition
+--        ^ type
+--               ^ variable.member
+--                   ^ type.builtin
+--                            ^ type.builtin
+--                                     ^ type
+--                                      ^ operator
+type F = (a: ui.Card, ...: any) -> 'x' | nil
+--        ^ variable.parameter
+--           ^ type
+--              ^ type
+--                         ^ type.builtin
+--                                 ^ string
+--                                     ^ operator
+--                                       ^ constant.builtin
+local f = (n: number): string -> n as string
+--    ^ function
+--         ^ variable.parameter
+--            ^ type.builtin
+--                     ^ type.builtin
+--                               ^ variable.parameter
+--                                 ^ keyword.operator
+--                                    ^ type.builtin
+print(type(x))
+--    ^ function.builtin
+local type, as = 1, as
+--    ^ variable
+--          ^ variable
+--                  ^ variable

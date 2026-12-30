@@ -30,6 +30,9 @@ enum TokenType {
 
   CONST_KEYWORD,
 
+  TYPE_KEYWORD,
+  AS_KEYWORD,
+
   MARKUP_SCRIPT_RAW_TEXT,
   MARKUP_STYLE_RAW_TEXT,
 
@@ -273,6 +276,7 @@ static bool scan_match(TSLexer *lexer) {
   return lexer->lookahead != '=';
 }
 
+static bool scan_name(TSLexer *lexer, bool allow_constants);
 static bool scan_declared_name(TSLexer *lexer);
 
 // scan_class scans `class` as a keyword when a name (not a keyword) follows on
@@ -329,9 +333,13 @@ static bool scan_const(TSLexer *lexer) {
   return scan_declared_name(lexer);
 }
 
-// scan_declared_name checks for a name that isn't a keyword (what `class` and
-// `const` declare), consuming it.
-static bool scan_declared_name(TSLexer *lexer) {
+// scan_declared_name checks for a name that isn't a keyword (what `class`,
+// `const`, and `type` declare), consuming it.
+static bool scan_declared_name(TSLexer *lexer) { return scan_name(lexer, false); }
+
+// scan_name checks for a name that isn't a keyword, consuming it. `true`,
+// `false`, and `nil` only count when allow_constants is set.
+static bool scan_name(TSLexer *lexer, bool allow_constants) {
   if (!(iswalpha(lexer->lookahead) || lexer->lookahead == '_')) {
     return false;
   }
@@ -353,14 +361,71 @@ static bool scan_declared_name(TSLexer *lexer) {
   static const char *keywords[] = {
     "break", "continue", "do", "else", "elseif", "for", "function", "global",
     "goto", "if", "in", "local", "module", "repeat", "return", "until",
-    "while", "true", "false", "nil",
+    "while", "true", "false", "nil", // (the constants last)
   };
   for (unsigned i = 0; i < sizeof(keywords) / sizeof(keywords[0]); i++) {
     if (strcmp(name, keywords[i]) == 0) {
-      return false;
+      return allow_constants && i >= sizeof(keywords) / sizeof(keywords[0]) - 3;
     }
   }
   return true;
+}
+
+// scan_type scans `type` as a keyword when a name (not a keyword) follows on the
+// same line, then `=` or `<` (same as midnight's isTypeDeclaration):
+//
+//   type A = string, type B<T> = T[]
+//
+// but not `type = 1`, `type.x`, or `type(x)`.
+static bool scan_type(TSLexer *lexer) {
+  for (const char *c = "type"; *c; c++) {
+    if (!consume_char(*c, lexer)) {
+      return false;
+    }
+  }
+  if (is_identifier_char(lexer->lookahead)) {
+    return false;
+  }
+  lexer->mark_end(lexer);
+  lexer->result_symbol = TYPE_KEYWORD;
+
+  while (lexer->lookahead == ' ' || lexer->lookahead == '\t' || lexer->lookahead == '\r') {
+    consume(lexer);
+  }
+  if (!scan_declared_name(lexer)) {
+    return false;
+  }
+  while (iswspace(lexer->lookahead)) {
+    consume(lexer);
+  }
+  if (lexer->lookahead == '=') {
+    consume(lexer);
+    return lexer->lookahead != '=' && lexer->lookahead != '>';
+  }
+  return lexer->lookahead == '<';
+}
+
+// scan_as scans `as` as a keyword after an expression, when something that can
+// start a type follows on the same line (same as midnight's isAs). The caller
+// checks that it's on the same line as the expression.
+static bool scan_as(TSLexer *lexer) {
+  if (!consume_char('a', lexer) || !consume_char('s', lexer) || is_identifier_char(lexer->lookahead)) {
+    return false;
+  }
+  lexer->mark_end(lexer);
+  lexer->result_symbol = AS_KEYWORD;
+
+  while (lexer->lookahead == ' ' || lexer->lookahead == '\t' || lexer->lookahead == '\r') {
+    consume(lexer);
+  }
+  switch (lexer->lookahead) {
+    case '(':
+    case '{':
+    case '\'':
+    case '"':
+      return true;
+  }
+  return iswdigit(lexer->lookahead) || scan_name(lexer, true);
 }
 
 // scan_static scans `static` as a keyword when a name follows on the same line
@@ -642,6 +707,14 @@ bool tree_sitter_midnight_external_scanner_scan(void *payload, TSLexer *lexer, c
       return scan_const(lexer);
     }
     return false;
+  }
+
+  if (!in_error_recovery && valid_symbols[TYPE_KEYWORD] && lexer->lookahead == 't') {
+    return scan_type(lexer);
+  }
+
+  if (!in_error_recovery && valid_symbols[AS_KEYWORD] && !newline && lexer->lookahead == 'a') {
+    return scan_as(lexer);
   }
 
   if (!in_error_recovery && valid_symbols[STATIC_KEYWORD] && lexer->lookahead == 's') {

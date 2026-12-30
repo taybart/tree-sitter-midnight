@@ -48,3 +48,6 @@
 
 (class_method
   name: (identifier) @name) @definition.method
+
+(type_declaration
+  name: (type_identifier) @name) @definition.type

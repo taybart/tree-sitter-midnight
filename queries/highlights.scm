@@ -300,3 +300,41 @@
 (class_method
   name: (identifier) @constructor
   (#eq? @constructor "new"))
+
+; Types
+(type_identifier) @type
+
+((type_identifier) @type.builtin
+  (#any-of? @type.builtin
+    "string" "number" "boolean" "any" "unknown" "never"))
+
+(type_declaration
+  "type" @keyword.type
+  name: (type_identifier) @type.definition)
+
+(cast_expression
+  "as" @keyword.operator)
+
+(type_field
+  name: (identifier) @variable.member)
+
+(function_type_parameters
+  name: (identifier) @variable.parameter)
+
+(union_type
+  "|" @operator)
+
+(optional_type
+  "?" @operator)
+
+(type_parameters
+  [
+    "<"
+    ">"
+  ] @punctuation.bracket)
+
+(type_arguments
+  [
+    "<"
+    ">"
+  ] @punctuation.bracket)

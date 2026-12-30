@@ -54,6 +54,8 @@ handles the context-sensitive parts:
 - Quoted string contents, so that `--` inside a string is never a comment.
 - `(` on the same line as the preceding expression, which is a function call.
   On a new line, `(` starts a new statement (this mirrors the Midnight compiler).
+- Contextual keywords (`match`, `class`, `const`, `catch`, `type`, `as`, ...), which
+  are names unless what follows makes them a keyword.
 - `{` directly after `->` / `=>`, which is always a block (never a table).
 
 ## Acknowledgement

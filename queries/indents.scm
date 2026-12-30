@@ -11,6 +11,10 @@
   (array_destructure)
   (map_destructure)
   (parenthesized_expression)
+  (table_type)
+  (function_type_parameters)
+  (type_list)
+  (parenthesized_type)
 ] @indent.begin
 
 [

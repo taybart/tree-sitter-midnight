@@ -1,0 +1,2 @@
+type Todo = { id: number }
+--   ^ definition.type
